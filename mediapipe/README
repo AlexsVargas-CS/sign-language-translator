@@ -7,3 +7,8 @@ source .venv/bin/activate
 
 pip install opencv-python mediapipe
 '''
+
+For training and using Kaggle dataset: 
+```
+pip install kagglehub
+```

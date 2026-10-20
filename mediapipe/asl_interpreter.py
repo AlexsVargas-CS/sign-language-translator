@@ -4,6 +4,16 @@ import mediapipe as mp
 from mediapipe.tasks import python as mp_python
 from mediapipe.tasks.python import vision
 import numpy as np
+import csv
+import string
+import os
+import random
+
+output_csv = "Dataset.csv"
+training_dataset_dir = "alphabet_training_set"
+letters = list(string.ascii_uppercase)
+max_images_per_letter = 50 
+
 
 def drawHand(frame, hand): 
     # define which landmarks are connected
@@ -51,25 +61,12 @@ def normalizeLandmarks(hand):
     points = points.flatten()
     return points
 
-def handDetectionStatic(): 
-    # path to an image
-    image_path = "/home/kevingrant18/Documents/Cal_Poly/CSC4880/ASL_Alphabet/B_test.jpg"
-
-    # describe how we want the hand detector configured
-    options = vision.HandLandmarkerOptions(
-        # hand_landmarker.task is a file in this directory that contains the neural networks to find the hands and its landmarks
-        base_options = mp_python.BaseOptions(model_asset_path = "hand_landmarker.task"),
-        running_mode = vision.RunningMode.IMAGE,
-        num_hands = 1
-    )
-   
-    # loads the model
-    landmarker = vision.HandLandmarker.create_from_options(options)
-
+def handDetectionStatic(landmarker, image_path, writer, letter, item): 
     # read the image
     image = cv2.imread(image_path)
     if image is None:
         print(f"Could not read image {image_path}")
+        return
 
     # add padding
     # image = cv2.copyMakeBorder(image, 100, 100, 100, 100, cv2.BORDER_CONSTANT, value=(0,0,0))
@@ -88,18 +85,67 @@ def handDetectionStatic():
     if result.hand_landmarks: 
         hand = result.hand_landmarks[0]
         features = normalizeLandmarks(hand)
-        drawHand(image, hand)
-    else:
-        print("No hand detected")
 
-    cv2.imshow("Result", image)
-    cv2.waitKey(0)
-    cv2.destroyAllWindows()
+        prepared_vector = [letter, item]
+        for feature in features: 
+            prepared_vector.append(round(float(feature), 5))
+
+        # drawHand(image, hand)
+        writer.writerow(prepared_vector)
+        return True
+
+    return False
+
+    #cv2.imshow("Result", image)
+    #cv2.waitKey(0)
+    #cv2.destroyAllWindows()
     landmarker.close()
 
+def createCSVDataset(): 
+    # create the title row for CSV file
+    header_row = ["label", "filename"]
+    for i in range(63): 
+        header_row.append(f"f{i}")
+
+        # describe how we want the hand detector configured
+    options = vision.HandLandmarkerOptions(
+        # hand_landmarker.task is a file in this directory that contains the neural networks to find the hands and its landmarks
+        base_options = mp_python.BaseOptions(model_asset_path = "hand_landmarker.task"),
+        running_mode = vision.RunningMode.IMAGE,
+        num_hands = 1
+    )
+   
+    # loads the model
+    landmarker = vision.HandLandmarker.create_from_options(options)
+ 
+    # open CSV file for writing
+    with open(output_csv, "w", newline="") as file:
+        writer = csv.writer(file)
+
+        # write the header row to file
+        writer.writerow(header_row)
+
+        # iterate through each letter in training dataset
+        for letter in letters:
+            folder = os.path.join(training_dataset_dir, letter)
+            files = os.listdir(folder)
+            
+            # limit to 50 pictures/letter for initial training set
+            if (len(files) > max_images_per_letter): 
+                files = random.sample(files, max_images_per_letter)
+            
+            found = 0 
+            for item in files: 
+                image_path = os.path.join(folder, item)
+                
+                if (handDetectionStatic(landmarker, image_path, writer, letter, item) == True): 
+                    found += 1
+
+            print(f"{letter}: {found}/{len(files)} detected")
 
 
-
+    landmarker.close()
+    print("Done.")
 
 
 def handDetectionLive(): 
@@ -167,4 +213,5 @@ def handDetectionLive():
     landmarker.close()
 
 if __name__ == "__main__": 
-    handDetectionStatic()
+    # handDetectionStatic()
+    createCSVDataset()
